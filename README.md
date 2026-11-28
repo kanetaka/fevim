@@ -40,8 +40,12 @@ cargo build --release
 
 起動時の読み込み順:
 
-1. `init.lua`。無ければ Vim と同じ場所の `_vimrc` / `.vimrc` / `vimfiles/vimrc` / `$VIM/_vimrc`
-2. `ginit.lua`。無ければ `_gvimrc` / `.gvimrc` …（GUI 起動時のみ）
+1. `init.lua`。無ければ実行ファイルと同じディレクトリの `vimrc.lua`、それも無ければ Vim と同じ場所の
+   `_vimrc` / `.vimrc` / `vimfiles/vimrc` / `$VIM/_vimrc`
+2. `ginit.lua`。無ければ `_gvimrc` / `.gvimrc` …（GUI 起動時のみ。`vimrc.lua` を読んだ場合は GUI 設定も
+   含むため `_gvimrc` 系は探さない）
+
+`vimrc.lua` はビルド時に `asset/vimrc/vimrc.lua` から実行ファイルの隣（`target/<profile>/`）へコピーされます。
 3. コマンドラインのファイルを開き、`GUIEnter` → `VimEnter`
 
 起動時のエラーは gvim と同様に「Press ENTER」形式でまとめて表示します。

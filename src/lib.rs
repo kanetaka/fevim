@@ -42,6 +42,17 @@ pub fn config_dir() -> PathBuf {
     PathBuf::from(home).join(".config").join("fevim")
 }
 
+/// Directory containing the running executable.
+pub fn exe_dir() -> Option<PathBuf> {
+    std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()))
+}
+
+/// `vimrc.lua` next to the executable (copied there by `build.rs`).  It holds
+/// both the vimrc and gvimrc settings.
+pub fn exe_vimrc() -> Option<PathBuf> {
+    exe_dir().map(|d| d.join("vimrc.lua")).filter(|p| p.is_file())
+}
+
 /// Home directory.
 pub fn home_dir() -> Option<PathBuf> {
     editor::cmdline::home_dir().map(PathBuf::from)
@@ -174,7 +185,11 @@ pub fn load_config(ed: &mut Editor, o: &StartOptions) -> Vec<PathBuf> {
     for c in &o.pre_commands {
         ed.exec_ex_reporting(c);
     }
-    let pick = |explicit: &Option<String>, lua_name: &str, gui: bool| -> Option<PathBuf> {
+    // `vimrc.lua` next to the executable is used when there is no `init.lua`.
+    // It already contains the GUI settings, so the Vim gvimrc files are not
+    // looked for afterwards (`ginit.lua` and `-U` still apply).
+    let mut used_exe_vimrc = false;
+    let mut pick = |explicit: &Option<String>, lua_name: &str, gui: bool| -> Option<PathBuf> {
         match explicit.as_deref() {
             Some("NONE") | Some("NORC") => None,
             Some(p) => Some(PathBuf::from(p)),
@@ -182,6 +197,14 @@ pub fn load_config(ed: &mut Editor, o: &StartOptions) -> Vec<PathBuf> {
                 let lua = config_dir().join(lua_name);
                 if lua.is_file() {
                     return Some(lua);
+                }
+                if !gui {
+                    if let Some(p) = exe_vimrc() {
+                        used_exe_vimrc = true;
+                        return Some(p);
+                    }
+                } else if used_exe_vimrc {
+                    return None;
                 }
                 vimrc_candidates(gui).into_iter().find(|p| p.is_file())
             }
