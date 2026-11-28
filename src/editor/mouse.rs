@@ -321,6 +321,26 @@ impl Editor {
     /// Run a popup-menu edit command. Cut / Copy / Paste go through the
     /// clipboard register `+`; Delete uses the black hole register so the
     /// clipboard is left alone.
+    /// Run an Ex command chosen from the GUI menu bar.  Like gvim's menus
+    /// (`<C-\><C-N>` prefix), a pending command line, Insert mode or Visual
+    /// mode is left first.
+    pub fn menu_command(&mut self, cmd: &str) {
+        for _ in 0..2 {
+            if self.cmdline.is_none() && self.expr_prompt.is_none() {
+                break;
+            }
+            self.cancel_cmdline();
+        }
+        match self.mode {
+            Mode::Insert | Mode::Replace => self.leave_insert(),
+            Mode::Visual(_) => self.exit_visual(),
+            _ => {}
+        }
+        self.exec_ex_reporting(cmd);
+        self.check_cursor();
+        self.scroll_to_cursor();
+    }
+
     pub fn edit_action(&mut self, action: EditAction) {
         let visual = self.has_selection();
         match action {

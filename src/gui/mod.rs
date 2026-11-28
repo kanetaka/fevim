@@ -2,6 +2,7 @@
 
 mod font;
 mod keymap;
+mod menu;
 
 use std::ops::Range;
 use std::time::Duration;
@@ -45,7 +46,8 @@ pub fn run(opts: StartOptions) {
         let fonts = FontSet::from_options(&ed, cx.text_system());
         let cols = ed.opt_global("columns").as_num().clamp(12, 1000) as f32;
         let lines = ed.opt_global("lines").as_num().clamp(3, 500) as f32;
-        let win_size = size(px(f(fonts.cell_w) * cols + 2.0), px(f(fonts.cell_h) * lines + 2.0));
+        let bar_h = menu::menubar_height(&ed, &fonts);
+        let win_size = size(px(f(fonts.cell_w) * cols + 2.0), px(f(fonts.cell_h) * lines + 2.0 + bar_h));
         let bounds = match ed.win_pos {
             (x, y) if x > 0 && y > 0 => Bounds::new(point(px(x as f32), px(y as f32)), win_size),
             _ => Bounds::centered(None, win_size, cx),
@@ -96,6 +98,8 @@ pub struct FeVim {
     title: String,
     /// Right-click popup menu, when open.
     popup: Option<PopupMenu>,
+    /// Index into `menu::MENUS` of the open menu bar menu.
+    open_menu: Option<usize>,
 }
 
 /// State of the right-click edit menu.
@@ -127,6 +131,7 @@ impl FeVim {
             guifont,
             title: String::new(),
             popup: None,
+            open_menu: None,
         }
     }
 
@@ -181,7 +186,7 @@ impl FeVim {
                 GuiRequest::FontChanged => self.reload_font(window, cx),
                 GuiRequest::Resize(lines, cols) => {
                     let w = f(self.fonts.cell_w) * cols as f32 + 2.0;
-                    let h = f(self.fonts.cell_h) * lines as f32 + 2.0;
+                    let h = f(self.fonts.cell_h) * lines as f32 + 2.0 + self.menubar_height();
                     window.resize(size(px(w), px(h)));
                     self.ed.resize(lines, cols);
                 }
@@ -236,7 +241,7 @@ impl FeVim {
         // keep 'lines' and 'columns': resize the window like gvim does
         let (rows, cols) = (self.ed.rows, self.ed.cols);
         let w = f(self.fonts.cell_w) * cols as f32 + 2.0;
-        let h = f(self.fonts.cell_h) * rows as f32 + 2.0;
+        let h = f(self.fonts.cell_h) * rows as f32 + 2.0 + self.menubar_height();
         window.resize(size(px(w), px(h)));
         cx.notify();
     }
@@ -257,8 +262,8 @@ impl FeVim {
         if std::env::var("FEVIM_DEBUG_KEYS").is_ok() {
             eprintln!("keydown key={:?} key_char={:?} mods={:?} text={}", ks.key, ks.key_char, ks.modifiers, keymap::is_text_input(ks));
         }
-        // any key closes the popup menu; <Esc> is used up by it
-        if self.popup.take().is_some() {
+        // any key closes the popup / menu bar menu; <Esc> is used up by it
+        if self.popup.take().is_some() | self.open_menu.take().is_some() {
             cx.notify();
             if ks.key == "escape" {
                 cx.stop_propagation();
@@ -277,7 +282,7 @@ impl FeVim {
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
-        if self.popup.take().is_some() {
+        if self.popup.take().is_some() | self.open_menu.take().is_some() {
             cx.notify();
             return;
         }
@@ -293,6 +298,7 @@ impl FeVim {
     fn on_right_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
         self.popup = None;
+        self.open_menu = None;
         let (row, col) = self.cell_at(ev.position);
         self.sync_clipboard_in(cx);
         if self.ed.mouse_right_down(row, col) {
@@ -313,22 +319,7 @@ impl FeVim {
     }
 
     fn render_popup(&self, menu: &PopupMenu, cx: &mut Context<Self>) -> gpui::AnyElement {
-        // Colours follow the window's Normal colours (the completion Pmenu
-        // group defaults to magenta, which looks out of place here).
-        let nfg = self.ed.hl.normal_fg();
-        let nbg = self.ed.hl.normal_bg();
-        let menu_bg = mix(nbg, nfg, 0.06);
-        let fg = hsla(nfg);
-        let bg = hsla(menu_bg);
-        let border = hsla(mix(nbg, nfg, 0.25));
-        let dim = hsla(mix(menu_bg, nfg, 0.4));
-        // hover uses the selection colour, like the highlighted text
-        let vis = self.ed.hl.attr("Visual");
-        let (sel_bg, sel_fg) = match vis.bg {
-            Some(b) if b != nbg && b != menu_bg => (b, vis.fg.unwrap_or(nfg)),
-            _ => (mix(menu_bg, nfg, 0.18), nfg),
-        };
-        let (sel_bg, sel_fg) = (hsla(sel_bg), hsla(sel_fg));
+        let menu::MenuColors { fg, bg, border, dim, sel_bg, sel_fg } = self.menu_colors();
         let font = self.fonts.font_for(&Attr::default(), false);
         let items = [
             (EditAction::Cut, "切り取り", menu.has_sel),
@@ -425,8 +416,12 @@ impl Render for FeVim {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bg = hsla(self.ed.hl.normal_bg());
         let popup = self.popup.as_ref().map(|m| self.render_popup(m, cx));
+        let menubar = (self.menubar_height() > 0.0).then(|| self.render_menubar(cx));
+        let menu = self.open_menu.filter(|_| menubar.is_some()).map(|i| self.render_menu(i, cx));
         div()
             .size_full()
+            .flex()
+            .flex_col()
             .bg(bg)
             .track_focus(&self.focus)
             .key_context("FeVim")
@@ -439,8 +434,10 @@ impl Render for FeVim {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_scroll_wheel(cx.listener(Self::on_scroll))
             .on_drop(cx.listener(Self::on_drop))
+            .children(menubar)
             .child(GridElement { view: cx.entity() })
             .children(popup)
+            .children(menu)
     }
 }
 
@@ -569,9 +566,13 @@ impl Element for GridElement {
     }
 
     fn request_layout(&mut self, _id: Option<&GlobalElementId>, _iid: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+        // fills the space below the menu bar
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        style.size.height = relative(1.).into();
+        style.flex_grow = 1.;
+        style.flex_shrink = 1.;
+        style.flex_basis = px(0.).into();
+        style.min_size.height = px(0.).into();
         (window.request_layout(style, [], cx), ())
     }
 

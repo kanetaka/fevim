@@ -111,14 +111,15 @@ undo/redo、カウント、マッピング（`noremap` `<silent>` `<expr>` `<buf
 **GUI**: GPUI によるセル描画、`guifont` / `guifontwide` / `linespace`、カラースキーム（組み込みの `default` / `hybrid`、
 または runtimepath の `colors/*.vim|lua`）、シンタックス強調（主要言語の簡易ハイライタ）、`listchars` `number`
 `cursorline` `cursorcolumn` `colorcolumn` `:match`、ステータスライン（`%{expr}` を含む `statusline` 書式）、
-タブライン、IME（日本語入力のプリエディット表示）、マウス（クリック・ダブル/トリプルクリック選択・ドラッグ・
+タブライン、メニューバー（`guioptions` に `m` があるとき。「ファイル」メニューで新規作成・分割・新しいタブ・
+開く・保存・名前をつけて保存・終了）、右クリックの編集メニュー、IME（日本語入力のプリエディット表示）、マウス（クリック・ダブル/トリプルクリック選択・ドラッグ・
 ホイール・タブクリック・分割境界のドラッグ）、ファイルのドラッグ&ドロップ、`winsize` `lines` `columns`。
 
 ### 主な制限
 
 - Vim の正規表現は Rust の `regex` に変換して実行します。後方参照（`\1`）と先読み・後読み（`\@=` など）は未対応です。
 - シンタックスは Vim の `syntax/*.vim` ではなく内蔵の簡易ハイライタです。`:syntax keyword/match/region` は無視されます。
-- 折りたたみ、quickfix（`:make` `:grep` `:copen`）、スワップ・バックアップ・undo ファイル、`:terminal`、メニュー、
+- 折りたたみ、quickfix（`:make` `:grep` `:copen`）、スワップ・バックアップ・undo ファイル、`:terminal`、`:menu` によるメニュー定義、
   スペルチェック、Vim9 script は未実装です（該当コマンドは受け付けて無視するか、エラーを表示します）。
 - `plugin/` ディレクトリのプラグインは既定では読み込みません。`let g:fevim_load_plugins = 1` で有効になりますが、
   対応しているのは Vim script のサブセットです。

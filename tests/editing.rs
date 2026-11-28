@@ -293,3 +293,31 @@ fn popup_menu_edit_actions() {
     assert_eq!(text(&e), "hello");
     assert_eq!(e.clip_out, None);
 }
+
+#[test]
+fn menu_command_leaves_pending_mode() {
+    let n = |e: &mut Editor, ex: &str| e.eval_expr(ex).unwrap().to_display();
+    // Insert mode: leave it, then split
+    let mut e = ed("abc");
+    feed(&mut e, "AX");
+    e.menu_command("vsplit");
+    assert_eq!(e.mode, Mode::Normal);
+    assert_eq!(text(&e), "abcX");
+    assert_eq!(n(&mut e, "winnr('$')"), "2");
+    // a half-typed command line is discarded
+    feed(&mut e, ":bogus");
+    e.menu_command("split");
+    assert!(e.cmdline.is_none());
+    assert_eq!(e.mode, Mode::Normal);
+    assert_eq!(n(&mut e, "winnr('$')"), "3");
+    // Visual mode
+    feed(&mut e, "v");
+    e.menu_command("tabnew");
+    assert_eq!(e.mode, Mode::Normal);
+    assert_eq!(n(&mut e, "tabpagenr('$')"), "2");
+    // :enew gives an empty unnamed buffer
+    let mut e = ed("abc");
+    e.menu_command("enew");
+    assert_eq!(text(&e), "");
+    assert!(e.buf().path.is_none());
+}

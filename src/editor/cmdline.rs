@@ -271,7 +271,7 @@ impl Editor {
         }
     }
 
-    fn cancel_cmdline(&mut self) {
+    pub(crate) fn cancel_cmdline(&mut self) {
         if self.expr_prompt.take().is_some() {
             return;
         }
