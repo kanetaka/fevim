@@ -37,7 +37,7 @@ impl Drop for EdGuard {
 fn with_ed<R>(f: impl FnOnce(&mut Editor) -> R) -> mlua::Result<R> {
     let p = ED.with(|c| c.get());
     if p.is_null() {
-        return Err(mlua::Error::external("fevim: editor is not available here"));
+        return Err(mlua::Error::external("FeVim: editor is not available here"));
     }
     // SAFETY: the pointer is set by `EdGuard` from a live `&mut Editor` whose
     // owner does not touch it while Lua code (and therefore this callback) runs.
@@ -765,7 +765,7 @@ fn register_core(lua: &Lua, core: &Table) -> mlua::Result<()> {
     });
 
     f!("setenv", |_, (k, v): (String, Option<String>)| {
-        // SAFETY: fevim's editor runs on a single thread.
+        // SAFETY: FeVim's editor runs on a single thread.
         unsafe {
             match v {
                 Some(v) => std::env::set_var(&k, v),

@@ -1,4 +1,4 @@
--- fevim Lua prelude: the `vim` API and the Vim script runtime (`vim._vs`).
+-- FeVim Lua prelude: the `vim` API and the Vim script runtime (`vim._vs`).
 -- `vim._core` (C) is provided by Rust.
 
 local C = vim._core
@@ -1636,7 +1636,7 @@ function vim.fs.normalize(p) return (vim.fn.expand(p):gsub('\\', '/')) end
 function vim.fs.basename(p) return (p:gsub('[/\\]+$', ''):match('[^/\\]*$')) end
 function vim.fs.dirname(p) return vim.fn.fnamemodify(p, ':h') end
 
--- fevim specific helpers
+-- FeVim specific helpers
 vim.fevim = {}
 function vim.fevim.import_vimrc(src, dst) C.cmd('ImportVimrc! ' .. src .. (dst and (' ' .. dst) or '')) end
 function vim.fevim.source_vim(path) C.cmd('source ' .. path) end

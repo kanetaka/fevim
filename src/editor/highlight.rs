@@ -329,7 +329,7 @@ impl Highlights {
         matches!(name, "default" | "hybrid")
     }
 
-    /// Load one of the colour schemes compiled into fevim.
+    /// Load one of the colour schemes compiled into FeVim.
     pub fn load_builtin(&mut self, name: &str, dark: bool) -> bool {
         match name {
             "default" => {

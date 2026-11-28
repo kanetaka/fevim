@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use editor::{Editor, Value};
 
-/// Directory holding fevim's own configuration (`init.lua`, `ginit.lua`,
+/// Directory holding FeVim's own configuration (`init.lua`, `ginit.lua`,
 /// `colors/`, `lua/` ...).
 ///
 /// * Windows: `%APPDATA%\fevim`
@@ -105,7 +105,7 @@ const USAGE: &str = "usage: fevim [options] [file ...]
   --transpile {file}  print the Lua translation of a Vim script
 
 Configuration: init.lua (or your _vimrc / .vimrc) and ginit.lua (or _gvimrc)
-in the fevim config directory.  :ImportVimrc {file} converts a vimrc into init.lua.";
+in the FeVim config directory.  :ImportVimrc {file} converts a vimrc into init.lua.";
 
 impl StartOptions {
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<StartOptions, String> {
@@ -154,7 +154,7 @@ pub fn new_editor() -> Editor {
     let mut ed = Editor::new();
     match script::LuaHost::new() {
         Ok(h) => ed.script = Some(Rc::new(h)),
-        Err(e) => ed.emsg(format!("fevim: Lua initialisation failed: {}", e)),
+        Err(e) => ed.emsg(format!("FeVim: Lua initialisation failed: {}", e)),
     }
     let mut dirs = vec![config_dir()];
     if let Some(h) = home_dir() {
@@ -224,7 +224,7 @@ pub fn load_config(ed: &mut Editor, o: &StartOptions) -> Vec<PathBuf> {
         source_reporting(ed, &p);
         loaded.push(p);
     }
-    // plugins: opt-in, because fevim only understands part of Vim script
+    // plugins: opt-in, because FeVim only understands part of Vim script
     let load_plugins = !skip_all
         && ed.opt_global("loadplugins").as_bool()
         && ed.get_var("fevim_load_plugins").map(|v| v.truthy()).unwrap_or(false);

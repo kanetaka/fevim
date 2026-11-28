@@ -1,5 +1,5 @@
 -- vimrc.lua
--- _vimrc と _gvimrc を統合した fevim 用の設定ファイル。
+-- _vimrc と _gvimrc を統合した FeVim 用の設定ファイル。
 -- GUI 専用の設定は「GUI 関連」の if has('gui_running') ブロックにまとめてある。
 
 local map = vim.keymap.set
@@ -354,7 +354,7 @@ vim.opt.statusline = [[%<%f %m%r%h%w%{'['.(&fenc!=''?&fenc:&enc).']['.&ff.']'}%=
 --* GUI 関連 *
 --**************
 if vim.fn.has('gui_running') == 1 then
-  -- ウィンドウの大きさの設定（位置は fevim が画面中央に配置する）
+  -- ウィンドウの大きさの設定（位置は FeVim が画面中央に配置する）
   autocmd('GUIEnter', { group = augroup('GuiWindow'), pattern = '*', command = 'winsize 180 50' })
 
   -- フォントの設定

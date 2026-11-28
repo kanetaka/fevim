@@ -1,6 +1,6 @@
 //! Translation of (legacy) Vim script into Lua.
 //!
-//! The generated code uses fevim's `vim.*` Lua API where a direct
+//! The generated code uses FeVim's `vim.*` Lua API where a direct
 //! equivalent exists (`vim.opt`, `vim.keymap.set`, `vim.api.nvim_create_autocmd`,
 //! `vim.g`, `vim.fn`, ...) and the helper runtime `vim._vs` (`V`) for Vim
 //! script semantics (number/string coercion, 0-based lists, `=~`, ...).
@@ -1071,7 +1071,7 @@ impl Translator {
                     }
                 }
             }
-            self.emit("-- (fevim) missing :endif/:endfor/:endfunction added");
+            self.emit("-- (FeVim) missing :endif/:endfor/:endfunction added");
         }
         Ok(())
     }
@@ -1533,7 +1533,7 @@ impl Translator {
             }
             "break" => {
                 if self.in_try_in_loop() {
-                    self.emit("error('E??? :break inside :try is not supported by fevim')");
+                    self.emit("error('E??? :break inside :try is not supported by FeVim')");
                 } else {
                     self.emit("break");
                 }
@@ -2034,7 +2034,7 @@ fn split_set_args(s: &str) -> Vec<String> {
 /// One `:set` argument as a Lua statement; `None` if it needs `vim.cmd`.
 fn set_arg_to_lua(base: &str, a: &str) -> Option<String> {
     if a.starts_with("t_") {
-        return Some(format!("-- set {} (terminal option, not used by fevim)", a));
+        return Some(format!("-- set {} (terminal option, not used by FeVim)", a));
     }
     let name_end = a.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(a.len());
     let name = &a[..name_end];
@@ -2133,7 +2133,7 @@ pub fn transpile(src: &str, name: Option<&str>, wrap: bool) -> Result<String, St
     tr.script(src)?;
     let mut out = String::new();
     if let Some(n) = name {
-        out.push_str(&format!("-- Converted from {} by fevim's Vim script translator.\n", n));
+        out.push_str(&format!("-- Converted from {} by FeVim's Vim script translator.\n", n));
     }
     out.push_str("local V = vim._vs\n");
     out.push_str(&format!("local S, s, at = V.script({})\n", name.map(lua_str).unwrap_or_else(|| "nil".into())));
@@ -2170,7 +2170,7 @@ mod tests {
         assert_eq!(t("set fileformats=unix,dos,mac"), "vim.opt.fileformats = 'unix,dos,mac'");
         assert_eq!(t("set tabstop=4"), "vim.opt.tabstop = 4");
         assert_eq!(t("autocmd FileType * set formatoptions-=ro"), "vim.api.nvim_create_autocmd('FileType', { pattern = '*', command = 'set formatoptions-=ro' })");
-        assert_eq!(t("set vb t_vb="), "vim.opt.visualbell = true\n-- set t_vb= (terminal option, not used by fevim)");
+        assert_eq!(t("set vb t_vb="), "vim.opt.visualbell = true\n-- set t_vb= (terminal option, not used by FeVim)");
         assert_eq!(t("nnoremap Y y$"), "vim.keymap.set('n', 'Y', 'y$')");
         assert_eq!(t("nmap n nzz"), "vim.keymap.set('n', 'n', 'nzz', { remap = true })");
         assert_eq!(t("set grepprg=grep\\ -nH | cw"), "vim.opt.grepprg = 'grep -nH'\nvim.cmd('cw')");

@@ -1,4 +1,4 @@
-//! GPUI keystrokes -> fevim keys.
+//! GPUI keystrokes -> FeVim keys.
 
 use gpui::Keystroke;
 

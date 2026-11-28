@@ -218,7 +218,7 @@ impl Editor {
             }
             None => format!("[No Name]{}", if b.modified { " +" } else { "" }),
         };
-        format!("{} - FEVIM", name)
+        format!("{} - FeVim", name)
     }
 
     fn draw_tabline(&mut self, g: &mut Grid) {

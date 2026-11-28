@@ -5,7 +5,7 @@ use super::Editor;
 
 /// Command flag: the argument extends to the end of the line (`|` is not a separator).
 pub const NOBAR: u8 = 1;
-/// Accepted and ignored (features fevim does not have).
+/// Accepted and ignored (features FeVim does not have).
 pub const IGNORE: u8 = 2;
 /// Command modifier: the rest of the line is another command.
 pub const MODIFIER: u8 = 4;

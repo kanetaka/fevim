@@ -1301,7 +1301,7 @@ impl Editor {
             }
             "help" => {
                 self.msg(
-                    "FeVim help: fevim follows Vim's commands.\n  :e file  :w  :q  :sp  :vs  :tabnew  :set option  :map  :autocmd  :highlight\n  :lua {code}            run Lua\n  :source file.{lua,vim} run a script (Vim script is converted to Lua)\n  :ImportVimrc [file]    convert a vimrc/gvimrc into fevim's init.lua / ginit.lua",
+                    "FeVim help: FeVim follows Vim's commands.\n  :e file  :w  :q  :sp  :vs  :tabnew  :set option  :map  :autocmd  :highlight\n  :lua {code}            run Lua\n  :source file.{lua,vim} run a script (Vim script is converted to Lua)\n  :ImportVimrc [file]    convert a vimrc/gvimrc into FeVim's init.lua / ginit.lua",
                 );
                 Ok(())
             }
@@ -1362,7 +1362,7 @@ impl Editor {
             }
             // ------------------------------------------------- quickfix
             "copen" | "cclose" | "cwindow" | "cnext" | "cprevious" => Ok(()),
-            "make" | "grep" | "grepadd" | "vimgrep" => Err(format!("E319: :{} is not available in fevim yet", name)),
+            "make" | "grep" | "grepadd" | "vimgrep" => Err(format!("E319: :{} is not available in FeVim yet", name)),
             _ => Err(format!("E492: Not an editor command: {}", c.name)),
         }
     }

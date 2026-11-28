@@ -4,7 +4,7 @@
 //!   backend loads the window/taskbar icon from the executable's icon resource
 //!   with ID 1, which is what `winresource::WindowsResource::set_icon` produces.
 //! * Copies `asset/vimrc/vimrc.lua` next to the executable
-//!   (`target/<profile>/vimrc.lua`); fevim loads it from there at start up.
+//!   (`target/<profile>/vimrc.lua`); FeVim loads it from there at start up.
 
 use std::path::{Path, PathBuf};
 
