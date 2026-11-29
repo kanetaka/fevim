@@ -321,3 +321,32 @@ fn menu_command_leaves_pending_mode() {
     assert_eq!(text(&e), "");
     assert!(e.buf().path.is_none());
 }
+
+#[test]
+fn close_asks_about_modified_buffers_in_tab_order() {
+    let mut e = ed("");
+    let first = e.cur_buf_id();
+    feed(&mut e, "ione<Esc>");
+    e.menu_command("tabnew");
+    let second = e.cur_buf_id();
+    e.menu_command("tabnew");
+    let unchanged = e.cur_buf_id();
+    // a hidden modified buffer comes after the shown ones
+    e.menu_command("enew");
+    let hidden = e.cur_buf_id();
+    feed(&mut e, "ihidden<Esc>");
+    e.menu_command("hide enew");
+    e.menu_command("tabnext 2");
+    feed(&mut e, "itwo");
+    assert_eq!(e.modified_buffers_in_order(), vec![first, second, hidden]);
+    assert!(!e.modified_buffers_in_order().contains(&unchanged));
+
+    // each one is brought into view before its dialog
+    e.leave_to_normal();
+    assert_eq!(e.mode, Mode::Normal);
+    e.show_buffer(first);
+    assert_eq!((e.cur_tab, e.cur_buf_id()), (0, first));
+    e.show_buffer(hidden);
+    assert_eq!(e.cur_buf_id(), hidden);
+    assert!(e.buffers[&first].modified && e.buffers[&hidden].modified);
+}

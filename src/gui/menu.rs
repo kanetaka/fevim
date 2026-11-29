@@ -161,7 +161,7 @@ impl FeVim {
 
     /// Directory the file dialogs start in: the current file's, else the
     /// working directory.
-    fn dialog_dir(&self) -> PathBuf {
+    pub(super) fn dialog_dir(&self) -> PathBuf {
         self.ed
             .buf()
             .path

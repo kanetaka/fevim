@@ -1,5 +1,6 @@
 //! GPUI front end: one window showing the editor's cell grid.
 
+mod close;
 mod font;
 mod keymap;
 mod menu;
@@ -100,6 +101,8 @@ pub struct FeVim {
     popup: Option<PopupMenu>,
     /// Index into `menu::MENUS` of the open menu bar menu.
     open_menu: Option<usize>,
+    /// The "save changes?" dialogs of a window close are running.
+    closing: bool,
 }
 
 /// State of the right-click edit menu.
@@ -132,6 +135,7 @@ impl FeVim {
             title: String::new(),
             popup: None,
             open_menu: None,
+            closing: false,
         }
     }
 
@@ -147,18 +151,7 @@ impl FeVim {
         }
         window.on_window_should_close(cx, {
             let entity = cx.entity();
-            move |_window, cx| {
-                entity.update(cx, |v, cx| {
-                    let modified: Vec<String> = v.ed.buffers.values().filter(|b| b.modified && !b.scratch).map(|b| b.display_name()).collect();
-                    if modified.is_empty() {
-                        true
-                    } else {
-                        v.ed.emsg(format!("E37: No write since last change: {} (use :qa! to quit)", modified.join(", ")));
-                        cx.notify();
-                        false
-                    }
-                })
-            }
+            move |window, cx| entity.update(cx, |v, cx| v.on_close_request(window, cx))
         });
         self.after_input(window, cx);
     }

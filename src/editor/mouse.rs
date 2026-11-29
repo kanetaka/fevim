@@ -325,6 +325,15 @@ impl Editor {
     /// (`<C-\><C-N>` prefix), a pending command line, Insert mode or Visual
     /// mode is left first.
     pub fn menu_command(&mut self, cmd: &str) {
+        self.leave_to_normal();
+        self.exec_ex_reporting(cmd);
+        self.check_cursor();
+        self.scroll_to_cursor();
+    }
+
+    /// Leave a pending command line, Insert mode or Visual mode, as a GUI
+    /// action (menu, close dialog) does before it acts.
+    pub fn leave_to_normal(&mut self) {
         for _ in 0..2 {
             if self.cmdline.is_none() && self.expr_prompt.is_none() {
                 break;
@@ -336,9 +345,6 @@ impl Editor {
             Mode::Visual(_) => self.exit_visual(),
             _ => {}
         }
-        self.exec_ex_reporting(cmd);
-        self.check_cursor();
-        self.scroll_to_cursor();
     }
 
     pub fn edit_action(&mut self, action: EditAction) {

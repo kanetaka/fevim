@@ -266,6 +266,41 @@ impl Editor {
         self.tabs[self.cur_tab].layout.leaves()
     }
 
+    /// Modified (non-scratch) buffers, in the order they are shown: tab
+    /// pages left to right and their windows top-left first, then the
+    /// hidden ones.  Used to ask about unsaved changes one at a time.
+    pub fn modified_buffers_in_order(&self) -> Vec<BufId> {
+        let mut out: Vec<BufId> = Vec::new();
+        let shown = self.tabs.iter().flat_map(|t| t.layout.leaves()).filter_map(|w| self.windows.get(&w).map(|w| w.buf));
+        for id in shown.chain(self.buffers.keys().copied()) {
+            if !out.contains(&id) && self.buffers.get(&id).is_some_and(|b| b.modified && !b.scratch) {
+                out.push(id);
+            }
+        }
+        out
+    }
+
+    /// Bring buffer `id` into view: go to a tab page and window showing it,
+    /// or else load it into the current window.
+    pub fn show_buffer(&mut self, id: BufId) {
+        if !self.buffers.contains_key(&id) || self.cur_buf_id() == id {
+            return;
+        }
+        let found = self.tabs.iter().enumerate().find_map(|(t, tab)| {
+            tab.layout.leaves().into_iter().find(|w| self.windows.get(w).is_some_and(|w| w.buf == id)).map(|w| (t, w))
+        });
+        match found {
+            Some((t, w)) => {
+                self.goto_tab(t);
+                self.goto_window(w);
+            }
+            // like `:buffer!`: the buffer being left stays loaded and modified
+            None => self.set_cur_buf(id),
+        }
+        self.check_cursor();
+        self.scroll_to_cursor();
+    }
+
     pub fn tabline_height(&self) -> usize {
         match self.opt_global("showtabline").as_num() {
             0 => 0,
