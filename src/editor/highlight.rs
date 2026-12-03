@@ -483,8 +483,9 @@ const HYBRID: &[(&str, &str)] = &[
     ("SpellBad", "guisp=#cc6666 gui=undercurl"),
     ("StatusLine", "guifg=#707880 guibg=#1d1f21 gui=reverse"),
     ("StatusLineNC", "guifg=#303030 guibg=#707880 gui=reverse"),
-    ("TabLine", "guifg=#c5c8c6 guibg=#1c1c1c gui=reverse"),
-    ("TabLineSel", "guifg=#c5c8c6 guibg=#1d1f21 gui=bold"),
+    // The selected tab is the bright one, so it stands out from the others.
+    ("TabLine", "guifg=#707880 guibg=#282a2e"),
+    ("TabLineSel", "guifg=#1d1f21 guibg=#c5c8c6 gui=bold"),
     ("TabLineFill", "guifg=#303030 guibg=#1d1f21 gui=reverse"),
     ("Title", "guifg=#f0c674 gui=NONE"),
     ("Visual", "guifg=NONE guibg=#373b41"),
@@ -527,5 +528,16 @@ mod tests {
         assert_eq!(h.attr("Search").bg, Some(Color(0x008db7)));
         h.load_builtin("hybrid", true);
         assert_eq!(h.normal_bg(), Color(0x1d1f21));
+    }
+
+    #[test]
+    fn hybrid_selected_tab_is_brighter() {
+        let mut h = Highlights::new();
+        h.load_builtin("hybrid", true);
+        let (tl, sel) = (h.attr("TabLine"), h.attr("TabLineSel"));
+        assert!(!tl.reverse && !sel.reverse);
+        assert_eq!(tl.bg, Some(Color(0x282a2e)));
+        assert_eq!(sel.bg, Some(Color(0xc5c8c6)));
+        assert!(sel.bold);
     }
 }
