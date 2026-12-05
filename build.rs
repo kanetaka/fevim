@@ -3,6 +3,7 @@
 //! * Embeds the application icon into the Windows executable.  GPUI's Windows
 //!   backend loads the window/taskbar icon from the executable's icon resource
 //!   with ID 1, which is what `winresource::WindowsResource::set_icon` produces.
+//!   (On macOS the icon is set at run time instead; see `src/gui/app_icon.rs`.)
 //! * Copies `asset/vimrc/vimrc.lua` next to the executable
 //!   (`target/<profile>/vimrc.lua`); FeVim loads it from there at start up.
 

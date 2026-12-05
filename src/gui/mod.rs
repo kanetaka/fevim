@@ -1,5 +1,6 @@
 //! GPUI front end: one window showing the editor's cell grid.
 
+mod app_icon;
 mod close;
 mod font;
 mod keymap;
@@ -41,6 +42,7 @@ fn f(p: Pixels) -> f32 {
 
 pub fn run(opts: StartOptions) {
     Application::new().run(move |cx: &mut App| {
+        app_icon::set_app_icon();
         let mut ed = crate::new_editor();
         ed.gui_running = true;
         crate::load_config(&mut ed, &opts);
