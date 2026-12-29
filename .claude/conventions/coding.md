@@ -50,7 +50,7 @@
 ## 生成ファイル・アセット
 
 - [src/editor/options_table.rs](../../src/editor/options_table.rs) は `tools/gen_options.py` の生成物。手で編集せず、スクリプトを直して再生成する。
-- 既定の設定は [asset/vimrc/vimrc.lua](../../asset/vimrc/vimrc.lua)。`build.rs` が実行ファイルの隣へコピーする。
+- 既定の設定は [assets/vimrc/vimrc.lua](../../assets/vimrc/vimrc.lua)。`build.rs` が実行ファイルの隣へコピーする。
 
 ## 依存クレート
 

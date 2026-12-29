@@ -3,20 +3,20 @@
 //! * Embeds the application icon into the Windows executable.  GPUI's Windows
 //!   backend loads the window/taskbar icon from the executable's icon resource
 //!   with ID 1, which is what `winresource::WindowsResource::set_icon` produces.
-//! * Copies `asset/vimrc/vimrc.lua` next to the executable
+//! * Copies `assets/vimrc/vimrc.lua` next to the executable
 //!   (`target/<profile>/vimrc.lua`); FeVim loads it from there at start up.
 
 use std::path::{Path, PathBuf};
 
-const VIMRC: &str = "asset/vimrc/vimrc.lua";
+const VIMRC: &str = "assets/vimrc/vimrc.lua";
 
 fn main() {
-    println!("cargo:rerun-if-changed=asset/icon/fevim.ico");
+    println!("cargo:rerun-if-changed=assets/icon/fevim.ico");
     println!("cargo:rerun-if-changed={VIMRC}");
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let mut res = winresource::WindowsResource::new();
-        res.set_icon("asset/icon/fevim.ico");
+        res.set_icon("assets/icon/fevim.ico");
         if let Err(e) = res.compile() {
             println!("cargo:warning=failed to embed application icon: {e}");
         }
