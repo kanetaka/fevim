@@ -14,8 +14,10 @@ cargo build --release
 | OS | 必要なもの |
 |----|-----------|
 | Windows | MSVC ツールチェーン（動作確認済み） |
-| macOS | Xcode（Metal）。GPUI の要件に準じます |
+| macOS | Xcode。シェーダーは実行時にコンパイルするため、Metal Toolchain の追加インストールは不要です |
 | Linux | `pkg-config` と X11/Wayland・Vulkan・fontconfig・xkbcommon の開発パッケージ（GPUI の要件） |
+
+Rust のバージョンは `rust-toolchain.toml` で固定しています（rustup 経由なら自動で導入されます）。
 
 主なオプション（`fevim --help`）:
 
@@ -124,6 +126,8 @@ undo/redo、カウント、マッピング（`noremap` `<silent>` `<expr>` `<buf
   スペルチェック、Vim9 script は未実装です（該当コマンドは受け付けて無視するか、エラーを表示します）。
 - `plugin/` ディレクトリのプラグインは既定では読み込みません。`let g:fevim_load_plugins = 1` で有効になりますが、
   対応しているのは Vim script のサブセットです。
+- コマンドが失敗したとき（最終行での `j` など）に残りのキーを破棄するのは、マクロ（`@a`）の実行中だけです。
+  Vim と違い、マッピングの右辺や `:normal` の残りのキーは続けて実行します。
 - `winpos` による起動後のウィンドウ移動は GPUI に API が無いため起動時の位置にのみ反映します。
 
 ## 構成

@@ -118,6 +118,7 @@ impl Editor {
             Res::Invalid => {
                 self.pending.clear();
                 self.pending_state = PendingState::Fresh;
+                self.abort_macro();
             }
         }
     }
@@ -202,8 +203,12 @@ impl Editor {
                     } else if visual && r.curswant.is_some() {
                         self.visual_block_dollar = false;
                     }
-                } else if matches!(m, Motion::Left | Motion::Right | Motion::Up | Motion::Down) {
-                    // silently stay at the edge
+                    if r.partial {
+                        self.abort_macro();
+                    }
+                } else {
+                    // silently stay at the edge, but end an executing macro
+                    self.abort_macro();
                 }
                 return Res::Done;
             }
@@ -252,6 +257,8 @@ impl Editor {
                         if linewise && self.mode == Mode::Visual(VisualKind::Char) {
                             self.mode = Mode::Visual(VisualKind::Line);
                         }
+                    } else {
+                        self.abort_macro();
                     }
                     return Res::Done;
                 }
@@ -370,8 +377,7 @@ impl Editor {
                 Res::Done
             }
             'J' => {
-                let l = self.cursor().line;
-                self.join_lines(l, l + n.max(2) - 1, true);
+                self.join_command(n, true);
                 Res::Done
             }
             'u' => {
@@ -394,6 +400,10 @@ impl Editor {
             '~' => {
                 let cur = self.cursor();
                 let line = self.cur_line().to_string();
+                if line.is_empty() {
+                    self.abort_macro();
+                    return Res::Done;
+                }
                 let mut end = cur.col;
                 for _ in 0..n {
                     if end >= line.len() {
@@ -506,8 +516,10 @@ impl Editor {
                     let ks = keys::parse_keys_raw(&text);
                     // the recorded `@x` itself must not end up in the macro being recorded
                     for _ in 0..n {
-                        self.feed_front_keys(&ks, true);
+                        self.feed_macro(&ks);
                     }
+                } else {
+                    self.abort_macro();
                 }
                 Res::Done
             }
@@ -793,6 +805,10 @@ impl Editor {
             }
         }
         let Some(t) = self.motion_target(&m, count, true) else {
+            // Vim does not treat these as an error after an operator (e.g. `dl` on an empty line)
+            if matches!(m, Motion::Left | Motion::Right | Motion::Backspace | Motion::Space | Motion::WordFwd(_) | Motion::WordEnd(_)) {
+                return Res::Done;
+            }
             return Res::Invalid;
         };
         if t.jump {
@@ -1311,8 +1327,7 @@ impl Editor {
                     self.exit_visual();
                     self.join_lines(r.start.line, r.end.line.max(r.start.line + 1), false);
                 } else {
-                    let l = self.cursor().line;
-                    self.join_lines(l, l + n.max(2) - 1, false);
+                    self.join_command(n, false);
                 }
                 Res::Done
             }
@@ -1595,7 +1610,8 @@ impl Editor {
             count += 1;
         }
         if count < n {
-            return; // not enough characters
+            self.abort_macro(); // not enough characters
+            return;
         }
         if rc == '\r' {
             let indent = if self.opt_bool("autoindent") { motion::indent_of(&line).to_string() } else { String::new() };
@@ -1610,6 +1626,16 @@ impl Editor {
         self.buf_mut().set_line(cur.line, new);
         let col = cur.col + mid.len() - rc.len_utf8();
         self.win_mut().cursor.col = col;
+    }
+
+    /// `J` / `gJ` with a count.
+    fn join_command(&mut self, n: usize, spaces: bool) {
+        let l = self.cursor().line;
+        if l >= self.buf().last_line() {
+            self.abort_macro(); // nothing to join with
+            return;
+        }
+        self.join_lines(l, l + n.max(2) - 1, spaces);
     }
 
     /// Join lines `first..=last`.
@@ -1694,7 +1720,11 @@ impl Editor {
             self.win_mut().cursor = Pos::new(l, col);
             self.mode = Mode::Visual(kind);
         }
+        self.cmd_failed = false;
         self.run_keys(&keys, false);
+        if self.cmd_failed {
+            self.abort_macro(); // the nested run has its own queue
+        }
         self.replaying_dot = false;
         // the nested commands reset this; `.` itself must never become the repeat
         self.dot_skip = true;
@@ -1885,11 +1915,13 @@ impl Editor {
                 }
             }
             if self.jumpidx < n {
+                self.abort_macro();
                 return;
             }
             self.jumpidx -= n;
         } else {
             if self.jumpidx + n >= self.jumplist.len() {
+                self.abort_macro();
                 return;
             }
             self.jumpidx += n;
@@ -1973,6 +2005,7 @@ impl Editor {
             i += 1;
         }
         if i >= bytes.len() {
+            self.abort_macro(); // no number
             return;
         }
         let hex = self.opt_str("nrformats").contains("hex") && bytes[i] == b'0' && i + 2 < bytes.len() + 1 && matches!(bytes.get(i + 1), Some(b'x') | Some(b'X')) && bytes.get(i + 2).map(|b| b.is_ascii_hexdigit()).unwrap_or(false);
@@ -2009,7 +2042,7 @@ impl Editor {
     }
 
     pub fn feed_front_keys(&mut self, keys: &[Key], remap: bool) {
-        self.feed_front(keys, remap, false, 0);
+        self.feed_front(keys, remap, false, 0, false);
     }
 }
 

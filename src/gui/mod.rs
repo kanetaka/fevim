@@ -5,15 +5,14 @@ mod font;
 mod keymap;
 mod menu;
 
-use std::cell::Cell;
 use std::ops::Range;
 use std::time::Duration;
 
 use gpui::{
-    App, Application, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
+    App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId, ElementInputHandler, Entity, EntityInputHandler,
     ExternalPaths, FocusHandle, Focusable, GlobalElementId, Hsla, InspectorElementId, IntoElement, KeyDownEvent, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Render, ScrollDelta, ScrollWheelEvent,
-    ShapedLine, SharedString, StrikethroughStyle, Style, Task, TextRun, TitlebarOptions, UTF16Selection, UnderlineStyle, Window,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Render, ScrollDelta, ScrollEvent,
+    ShapedLine, SharedString, StrikethroughStyle, Style, Task, TextAlign, TextRun, TitlebarOptions, UTF16Selection, UnderlineStyle, Window,
     WindowBounds, WindowOptions, anchored, deferred, div, fill, outline, point, prelude::*, px, relative, size,
 };
 
@@ -41,7 +40,7 @@ fn f(p: Pixels) -> f32 {
 }
 
 pub fn run(opts: StartOptions) {
-    Application::new().run(move |cx: &mut App| {
+    gpui_platform::application().run(move |cx: &mut App| {
         let mut ed = crate::new_editor();
         ed.gui_running = true;
         crate::load_config(&mut ed, &opts);
@@ -55,29 +54,32 @@ pub fn run(opts: StartOptions) {
             _ => Bounds::centered(None, win_size, cx),
         };
         ed.gui_requests.clear();
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(TitlebarOptions { title: Some("FeVim".into()), ..Default::default() }),
-                    window_min_size: Some(size(px(200.), px(120.))),
-                    app_id: Some("fevim".into()),
-                    ..Default::default()
-                },
-                |window, cx| {
-                    let view = cx.new(|cx| FeVim::new(ed, fonts, cx));
-                    view.update(cx, |v, cx| v.start(&opts, window, cx));
-                    view
-                },
-            )
-            .expect("failed to open the FeVim window");
-        window
-            .update(cx, |view, window, cx| {
-                window.focus(&view.focus);
-                cx.activate(true);
-            })
-            .ok();
-        cx.on_window_closed(|cx| {
+        let window = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions { title: Some("FeVim".into()), ..Default::default() }),
+                window_min_size: Some(size(px(200.), px(120.))),
+                app_id: Some("fevim".into()),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let view = cx.new(|cx| FeVim::new(ed, fonts, cx));
+                view.update(cx, |v, cx| v.start(&opts, window, cx));
+                view
+            },
+        );
+        // the window opens asynchronously; dropping the task would cancel it
+        cx.spawn(async move |cx| {
+            let window = window.await.expect("failed to open the FeVim window");
+            window
+                .update(cx, |view, window, cx| {
+                    window.focus(&view.focus, cx);
+                    cx.activate(true);
+                })
+                .ok();
+        })
+        .detach();
+        cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
                 cx.quit();
             }
@@ -104,45 +106,6 @@ pub struct FeVim {
     open_menu: Option<usize>,
     /// The "save changes?" dialogs of a window close are running.
     closing: bool,
-    ime: ImePreeditGuard,
-}
-
-/// Guards `Editor::ime_preedit` against `gpui` 0.2.2's Windows IME callback order.
-///
-/// When a single `WM_IME_COMPOSITION` message carries both `GCS_COMPSTR` and
-/// `GCS_RESULTSTR` (e.g. Japanese IME auto-committing the preceding clause on
-/// punctuation while leaving the trailing text marked), `gpui` invokes
-/// `replace_and_mark_text_in_range` *before* `replace_text_in_range`.
-/// Clearing `ime_preedit` unconditionally in `replace_text_in_range` would wipe
-/// the newly marked trailing text, causing `marked_text_range()` to return
-/// `None` so the next `<CR>` meant to commit it is dispatched as a newline.
-#[derive(Default)]
-struct ImePreeditGuard {
-    just_marked: Cell<bool>,
-}
-
-impl ImePreeditGuard {
-    fn mark(&self, preedit: &mut String, text: &str) {
-        preedit.clear();
-        preedit.push_str(text);
-        self.just_marked.set(!text.is_empty());
-    }
-
-    fn commit(&self, preedit: &mut String, text: &str) {
-        let was_just_marked = self.just_marked.replace(false);
-        if text.is_empty() || !was_just_marked {
-            preedit.clear();
-        }
-    }
-
-    fn unmark(&self, preedit: &mut String) {
-        preedit.clear();
-        self.just_marked.set(false);
-    }
-
-    fn finish_event(&self) {
-        self.just_marked.set(false);
-    }
 }
 
 /// State of the right-click edit menu.
@@ -176,7 +139,6 @@ impl FeVim {
             popup: None,
             open_menu: None,
             closing: false,
-            ime: ImePreeditGuard::default(),
         }
     }
 
@@ -292,7 +254,6 @@ impl FeVim {
     // ------------------------------------------------------------ events
 
     fn on_key_down(&mut self, ev: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.ime.finish_event();
         let ks = &ev.keystroke;
         if std::env::var("FEVIM_DEBUG_KEYS").is_ok() {
             eprintln!("keydown key={:?} key_char={:?} mods={:?} text={}", ks.key, ks.key_char, ks.modifiers, keymap::is_text_input(ks));
@@ -316,8 +277,7 @@ impl FeVim {
     }
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.ime.finish_event();
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         if self.popup.take().is_some() | self.open_menu.take().is_some() {
             cx.notify();
             return;
@@ -332,8 +292,7 @@ impl FeVim {
     }
 
     fn on_right_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        self.ime.finish_event();
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         self.popup = None;
         self.open_menu = None;
         let (row, col) = self.cell_at(ev.position);
@@ -348,7 +307,7 @@ impl FeVim {
     /// A popup menu item was chosen.
     fn popup_action(&mut self, action: EditAction, window: &mut Window, cx: &mut Context<Self>) {
         self.popup = None;
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         self.sync_clipboard_in(cx);
         self.ed.edit_action(action);
         self.ed.after_input();
@@ -425,7 +384,7 @@ impl FeVim {
         self.after_input(window, cx);
     }
 
-    fn on_scroll(&mut self, ev: &ScrollWheelEvent, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, ev: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         let lines = match ev.delta {
             ScrollDelta::Lines(p) => -(p.y * 3.0) as isize,
             ScrollDelta::Pixels(p) => -(f(p.y) / f(self.fonts.cell_h)).round() as isize,
@@ -451,7 +410,6 @@ impl FeVim {
 
 impl Render for FeVim {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.ime.finish_event();
         let bg = hsla(self.ed.hl.normal_bg());
         let popup = self.popup.as_ref().map(|m| self.render_popup(m, cx));
         let menubar = (self.menubar_height() > 0.0).then(|| self.render_menubar(cx));
@@ -470,7 +428,7 @@ impl Render for FeVim {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_scroll_wheel(cx.listener(Self::on_scroll))
+            .on_scroll(cx.listener(Self::on_scroll))
             .on_drop(cx.listener(Self::on_drop))
             .children(menubar)
             .child(GridElement { view: cx.entity() })
@@ -493,7 +451,6 @@ impl EntityInputHandler for FeVim {
     }
 
     fn marked_text_range(&self, _w: &mut Window, _cx: &mut Context<Self>) -> Option<Range<usize>> {
-        self.ime.finish_event();
         if self.ed.ime_preedit.is_empty() {
             None
         } else {
@@ -502,12 +459,14 @@ impl EntityInputHandler for FeVim {
     }
 
     fn unmark_text(&mut self, _w: &mut Window, cx: &mut Context<Self>) {
-        self.ime.unmark(&mut self.ed.ime_preedit);
+        self.ed.ime_preedit.clear();
         cx.notify();
     }
 
     fn replace_text_in_range(&mut self, _range: Option<Range<usize>>, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.ime.commit(&mut self.ed.ime_preedit, text);
+        // On a partial commit GPUI marks the text that is still being composed
+        // after this call, so the old preedit can always be dropped here.
+        self.ed.ime_preedit.clear();
         if std::env::var("FEVIM_DEBUG_KEYS").is_ok() {
             eprintln!("text input {:?} (preedit={:?})", text, self.ed.ime_preedit);
         }
@@ -527,7 +486,7 @@ impl EntityInputHandler for FeVim {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.ime.mark(&mut self.ed.ime_preedit, text);
+        self.ed.ime_preedit = text.to_string();
         if std::env::var("FEVIM_DEBUG_KEYS").is_ok() {
             eprintln!("ime preedit {:?}", self.ed.ime_preedit);
         }
@@ -550,13 +509,6 @@ impl EntityInputHandler for FeVim {
 
 struct GridElement {
     view: Entity<FeVim>,
-}
-
-impl IntoElement for GridElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 struct Prepaint {
@@ -742,79 +694,13 @@ impl Element for GridElement {
             window.paint_quad(q);
         }
         for (origin, line) in pp.lines.iter() {
-            line.paint(*origin, pp.line_height, window, cx).ok();
+            line.paint(*origin, pp.line_height, TextAlign::Left, None, window, cx).ok();
         }
         for q in pp.cursor.drain(..) {
             window.paint_quad(q);
         }
         if let Some((origin, line)) = &pp.cursor_text {
-            line.paint(*origin, pp.line_height, window, cx).ok();
+            line.paint(*origin, pp.line_height, TextAlign::Left, None, window, cx).ok();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ImePreeditGuard;
-
-    #[test]
-    fn partial_commit_keeps_trailing_preedit() {
-        // Reproduces Windows WM_IME_COMPOSITION carrying both GCS_COMPSTR ("。")
-        // and GCS_RESULTSTR ("できるようにする") in gpui's callback order.
-        let ime = ImePreeditGuard::default();
-        let mut preedit = String::new();
-        ime.mark(&mut preedit, "できるようにする");
-        ime.finish_event(); // intervening keydown query / paint
-        ime.mark(&mut preedit, "。");
-        ime.commit(&mut preedit, "できるようにする");
-        assert_eq!(preedit, "。");
-
-        // Next <CR> queries marked_text_range(), then commits the remaining "。".
-        ime.finish_event();
-        ime.commit(&mut preedit, "。");
-        assert!(preedit.is_empty());
-    }
-
-    #[test]
-    fn full_commit_and_cancel_clear_preedit() {
-        let ime = ImePreeditGuard::default();
-        let mut preedit = String::new();
-        // Normal full commit after a keydown query
-        ime.mark(&mut preedit, "テスト");
-        ime.finish_event();
-        ime.commit(&mut preedit, "テスト");
-        assert!(preedit.is_empty());
-
-        // Full commit where IME also sends an empty GCS_COMPSTR before GCS_RESULTSTR
-        ime.mark(&mut preedit, "テスト");
-        ime.finish_event();
-        ime.mark(&mut preedit, "");
-        ime.commit(&mut preedit, "テスト");
-        assert!(preedit.is_empty());
-
-        // Cancel via WM_IME_COMPOSITION(lparam = 0) -> replace_text_in_range("")
-        ime.mark(&mut preedit, "あ");
-        ime.commit(&mut preedit, "");
-        assert!(preedit.is_empty());
-    }
-
-    #[test]
-    fn repeated_partial_commits_preserve_remaining_preedit() {
-        let ime = ImePreeditGuard::default();
-        let mut preedit = String::new();
-        ime.mark(&mut preedit, "あああ");
-        ime.finish_event();
-        ime.mark(&mut preedit, "ああ");
-        ime.commit(&mut preedit, "あ");
-        assert_eq!(preedit, "ああ");
-
-        ime.finish_event();
-        ime.mark(&mut preedit, "あ");
-        ime.commit(&mut preedit, "あ");
-        assert_eq!(preedit, "あ");
-
-        ime.finish_event();
-        ime.commit(&mut preedit, "あ");
-        assert!(preedit.is_empty());
     }
 }
