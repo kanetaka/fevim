@@ -47,7 +47,7 @@ pub fn exe_dir() -> Option<PathBuf> {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf()))
 }
 
-/// `vimrc.lua` next to the executable (copied there by `build.rs`).  It holds
+/// `vimrc.lua` next to the executable, if the user put one there.  It holds
 /// both the vimrc and gvimrc settings.
 pub fn exe_vimrc() -> Option<PathBuf> {
     exe_dir().map(|d| d.join("vimrc.lua")).filter(|p| p.is_file())
@@ -96,7 +96,7 @@ pub struct StartOptions {
 }
 
 const USAGE: &str = "usage: fevim [options] [file ...]
-  -u {vimrc}          use this vimrc/init.lua (NONE: skip all)
+  -u {vimrc}          use this vimrc/init.lua (NONE: skip all; *.lua: no default gvimrc)
   -U {gvimrc}         use this gvimrc/ginit.lua (NONE: skip)
   -c {cmd}, +{cmd}    execute {cmd} after loading the first file
   --cmd {cmd}         execute {cmd} before loading any vimrc
@@ -178,6 +178,10 @@ fn source_reporting(ed: &mut Editor, p: &std::path::Path) {
     }
 }
 
+fn is_lua_file(path: &str) -> bool {
+    std::path::Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("lua"))
+}
+
 /// Load the user's configuration: `init.lua` (or vimrc) and, for the GUI,
 /// `ginit.lua` (or gvimrc).  Returns the files that were read.
 pub fn load_config(ed: &mut Editor, o: &StartOptions) -> Vec<PathBuf> {
@@ -189,10 +193,14 @@ pub fn load_config(ed: &mut Editor, o: &StartOptions) -> Vec<PathBuf> {
     // It already contains the GUI settings, so the Vim gvimrc files are not
     // looked for afterwards (`ginit.lua` and `-U` still apply).
     let mut used_exe_vimrc = false;
+    // Likewise a Lua file given with `-u` is a complete configuration: unlike Vim, no default gvimrc is
+    // read after it, so that `-U NONE` is not needed.
+    let lua_vimrc = o.vimrc.as_deref().is_some_and(is_lua_file);
     let mut pick = |explicit: &Option<String>, lua_name: &str, gui: bool| -> Option<PathBuf> {
         match explicit.as_deref() {
             Some("NONE") | Some("NORC") => None,
             Some(p) => Some(PathBuf::from(p)),
+            None if gui && lua_vimrc => None,
             None => {
                 let lua = config_dir().join(lua_name);
                 if lua.is_file() {
