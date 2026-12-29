@@ -14,8 +14,10 @@ cargo build --release
 | OS | 必要なもの |
 |----|-----------|
 | Windows | MSVC ツールチェーン（動作確認済み） |
-| macOS | Xcode（Metal）。GPUI の要件に準じます |
+| macOS | Xcode。シェーダーは実行時にコンパイルするため、Metal Toolchain の追加インストールは不要です |
 | Linux | `pkg-config` と X11/Wayland・Vulkan・fontconfig・xkbcommon の開発パッケージ（GPUI の要件） |
+
+Rust のバージョンは `rust-toolchain.toml` で固定しています（rustup 経由なら自動で導入されます）。
 
 主なオプション（`fevim --help`）:
 

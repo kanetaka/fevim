@@ -1,0 +1,5 @@
+# gpui 0.3 uses `str::trim_prefix`, which is still unstable in Rust 1.98.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

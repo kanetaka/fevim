@@ -19,7 +19,8 @@ gui = ["dep:gpui", "dep:gpui_platform"]
 
 [dependencies]
 gpui = { version = "0.3.0", optional = true }
-gpui_platform = { version = "0.3.0", optional = true, features = ["font-kit", "wayland", "x11"] }
+# runtime_shaders: compile Metal shaders at startup, so that macOS builds do not need the separate Xcode Metal Toolchain.
+gpui_platform = { version = "0.3.0", optional = true, features = ["font-kit", "wayland", "x11", "runtime_shaders"] }
 mlua = { version = "0.11", features = ["lua54", "vendored"] }
 regex = "1"
 unicode-width = "0.2"
