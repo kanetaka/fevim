@@ -142,7 +142,7 @@ impl FeVim {
     /// A menu item was chosen.
     fn menu_action(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
         self.open_menu = None;
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         match action {
             Ex(cmd) => self.run_menu_ex(cmd, window, cx),
             Open => self.open_dialog(window, cx),
@@ -237,7 +237,7 @@ impl FeVim {
                 MouseButton::Left,
                 cx.listener(|v, _ev: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    window.focus(&v.focus);
+                    window.focus(&v.focus, cx);
                     v.close_menu(cx);
                 }),
             )
@@ -256,7 +256,7 @@ impl FeVim {
                     MouseButton::Left,
                     cx.listener(move |v, _ev: &MouseDownEvent, window, cx| {
                         cx.stop_propagation();
-                        window.focus(&v.focus);
+                        window.focus(&v.focus, cx);
                         v.popup = None;
                         v.open_menu = if v.open_menu == Some(idx) { None } else { Some(idx) };
                         cx.notify();
