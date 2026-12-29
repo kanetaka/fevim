@@ -1,7 +1,7 @@
 //! Behavioural tests: feed keys to the editor and compare with what Vim does.
 
-use fevim::editor::keys::parse_keys;
-use fevim::editor::{Editor, Mode};
+use fevim::editor::keys::{keys_to_string, parse_keys};
+use fevim::editor::{Editor, Mode, RegKind};
 
 fn ed(text: &str) -> Editor {
     let mut e = fevim::new_editor();
@@ -169,6 +169,51 @@ fn registers_and_macros() {
     assert_eq!(run("abc def", "dw\"1p").0, "def");
     assert_eq!(run("abc def", "yiwwdiw\"0P").0, "abcabc ");
     assert_eq!(run("x", "ma:let @/='x'<CR>`a").1, (0, 0));
+}
+
+/// Put `keys` in register `a`.
+fn set_macro(e: &mut Editor, keys: &str) {
+    e.reg_set('a', keys_to_string(&parse_keys(keys)), RegKind::Char);
+}
+
+fn run_macro(start: &str, keys: &str, cmd: &str) -> (String, (usize, usize)) {
+    let mut e = ed(start);
+    set_macro(&mut e, keys);
+    feed(&mut e, cmd);
+    let c = e.cursor();
+    (text(&e), (c.line, c.col))
+}
+
+/// Expected values were checked with Vim 9.2.
+#[test]
+fn macro_stops_when_a_command_fails() {
+    // reaching the last line
+    assert_eq!(run_macro("a\nb\nc", "A!<Esc>j", "9@a"), ("a!\nb!\nc!".into(), (2, 1)));
+    assert_eq!(run_macro("a\nb\nc", "jA!<Esc>", "9@a").0, "a\nb!\nc!");
+    assert_eq!(run_macro("a\nb\nc", "I-<Esc>gj", "9@a").0, "-a\n-b\n-c");
+    assert_eq!(run_macro("a\nb\nc", "JA-<Esc>", "9@a").0, "a b- c-");
+    // reaching the last word
+    assert_eq!(run_macro("a b\nc d", "ea!<Esc>", "9@a").0, "a b!\nc! d!");
+    // recursive macro
+    assert_eq!(run_macro("a\nb\nc", "A!<Esc>j@a", "@a").0, "a!\nb!\nc!");
+    // recorded with `q`, multibyte text
+    assert_eq!(run("あ\nい\nう", "qaA。<Esc>jq9@a").0, "あ。\nい。\nう。");
+    // a failing Ex command
+    assert_eq!(run_macro("ab\nab\ncd\nab", ":s/a/x/<CR>j", "9@a").0, "xb\nxb\ncd\nab");
+    // operators on an empty line are not an error
+    assert_eq!(run_macro("a\n\nb", "xj", "9@a").0, "\n\n");
+    assert_eq!(run_macro("a\n\nb", "dwj", "9@a").0, "\nb");
+    // keys typed after the macro are kept
+    assert_eq!(run_macro("a\nb", "A!<Esc>j", "9@aA?<Esc>").0, "a!\nb!?");
+}
+
+#[test]
+fn macro_stops_through_mappings() {
+    let mut e = ed("a\nb\nc");
+    e.exec_ex("nnoremap j gjzz").unwrap();
+    set_macro(&mut e, "A!<Esc>j");
+    feed(&mut e, "9@a");
+    assert_eq!(text(&e), "a!\nb!\nc!");
 }
 
 #[test]

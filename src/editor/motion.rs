@@ -383,13 +383,15 @@ pub struct MotionResult {
     /// New curswant; `None` keeps the current one (vertical motions).
     pub curswant: Option<usize>,
     pub jump: bool,
+    /// The cursor moves, but the motion hit the end of the buffer (Vim moves and beeps).
+    pub partial: bool,
 }
 
 impl Editor {
     fn mres(&self, pos: Pos, inclusive: bool) -> MotionResult {
         let ts = self.tabstop_of(self.win());
         let v = vcol_of(self.line(pos.line), pos.col, ts, self.ambi_double());
-        MotionResult { pos, linewise: false, inclusive, curswant: Some(v), jump: false }
+        MotionResult { pos, linewise: false, inclusive, curswant: Some(v), jump: false, partial: false }
     }
 
     fn vertical(&self, line: usize) -> MotionResult {
@@ -402,7 +404,7 @@ impl Editor {
             let c = col_at_vcol(text, w.curswant, ts, self.ambi_double());
             if c >= text.len() { last_char_start(text) } else { c }
         };
-        MotionResult { pos: Pos::new(line, col), linewise: true, inclusive: true, curswant: None, jump: false }
+        MotionResult { pos: Pos::new(line, col), linewise: true, inclusive: true, curswant: None, jump: false, partial: false }
     }
 
     fn first_nb(&self, line: usize, jump: bool) -> MotionResult {
@@ -506,13 +508,15 @@ impl Editor {
                 Some(self.mres(p, false))
             }
             Motion::WordEnd(big) => {
-                let (p, _) = end_word(self.buf(), cur, n, *big, false, false);
+                let (p, ok) = end_word(self.buf(), cur, n, *big, false, false);
                 if p == cur {
                     return None;
                 }
                 // never leave the cursor on the end-of-line position
                 let p = if p.col >= self.line(p.line).len() && p.col > 0 { Pos::new(p.line, prev_char_start(self.line(p.line), p.col)) } else { p };
-                Some(self.mres(p, true))
+                let mut r = self.mres(p, true);
+                r.partial = !ok;
+                Some(r)
             }
             Motion::WordEndBack(big) => {
                 let (p, ok) = bckend_word(self.buf(), cur, n, *big, false);
@@ -762,6 +766,8 @@ impl Editor {
         let cur_v = vcol_of(self.line(p.line), p.col, ts, ambi);
         let want_in_row = if want == usize::MAX { tw - 1 } else { want % tw };
         let mut row = cur_v / tw;
+        let start = (p.line, row);
+        let mut partial = false;
         for _ in 0..n {
             let width = line_width(self.line(p.line), ts, ambi);
             let rows = width.max(1).div_ceil(tw);
@@ -772,6 +778,7 @@ impl Editor {
                     p.line += 1;
                     row = 0;
                 } else {
+                    partial = true;
                     break;
                 }
             } else if row > 0 {
@@ -781,8 +788,12 @@ impl Editor {
                 let width = line_width(self.line(p.line), ts, ambi);
                 row = width.max(1).div_ceil(tw) - 1;
             } else {
+                partial = true;
                 break;
             }
+        }
+        if (p.line, row) == start {
+            return None;
         }
         let text = self.line(p.line);
         let target = row * tw + want_in_row;
@@ -791,7 +802,7 @@ impl Editor {
         if p == self.cursor() {
             return None;
         }
-        Some(MotionResult { pos: p, linewise: false, inclusive: false, curswant: None, jump: false })
+        Some(MotionResult { pos: p, linewise: false, inclusive: false, curswant: None, jump: false, partial })
     }
 
     fn find_char(&self, ch: char, forward: bool, till: bool, count: usize, repeat: bool) -> Option<MotionResult> {

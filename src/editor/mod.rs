@@ -202,6 +202,8 @@ struct TKey {
     key: Key,
     remap: bool,
     silent: bool,
+    /// Comes from `@x` (possibly through a mapping): dropped when a command fails.
+    from_macro: bool,
 }
 
 /// Requests from the core to the front end.
@@ -297,6 +299,8 @@ pub struct Editor {
     pub replaying_dot: bool,
     pub recording: Option<(char, Vec<Key>)>,
     pub last_macro: Option<char>,
+    /// Set by `abort_macro`, so that `.` can pass on a failure of the command it repeats.
+    cmd_failed: bool,
     pub last_cmdline: Option<String>,
     pub last_insert: String,
 
@@ -392,6 +396,7 @@ impl Editor {
             replaying_dot: false,
             recording: None,
             last_macro: None,
+            cmd_failed: false,
             last_cmdline: None,
             last_insert: String::new(),
             messages: Vec::new(),
@@ -645,6 +650,7 @@ impl Editor {
         if self.silent_depth > 1 {
             return; // `:silent!`
         }
+        self.abort_macro();
         self.push_msg(text, "ErrorMsg", true);
     }
 
@@ -904,14 +910,26 @@ impl Editor {
     /// Queue keys as if typed.
     pub fn feed(&mut self, keys: &[Key], remap: bool) {
         for k in keys {
-            self.typeahead.push_back(TKey { key: *k, remap, silent: false });
+            self.typeahead.push_back(TKey { key: *k, remap, silent: false, from_macro: false });
         }
     }
 
-    fn feed_front(&mut self, keys: &[Key], remap: bool, silent: bool, noremap_prefix: usize) {
+    fn feed_front(&mut self, keys: &[Key], remap: bool, silent: bool, noremap_prefix: usize, from_macro: bool) {
         for (i, k) in keys.iter().enumerate().rev() {
-            self.typeahead.push_front(TKey { key: *k, remap: remap && i >= noremap_prefix, silent });
+            self.typeahead.push_front(TKey { key: *k, remap: remap && i >= noremap_prefix, silent, from_macro });
         }
+    }
+
+    /// Queue the contents of a register executed with `@x`.
+    fn feed_macro(&mut self, keys: &[Key]) {
+        self.feed_front(keys, true, false, 0, true);
+    }
+
+    /// A command failed: drop what is left of the executing macro, so that `100@a` stops at the end of
+    /// the buffer.  Typed keys are kept, like Vim's flush_buffers(FLUSH_MINIMAL).
+    fn abort_macro(&mut self) {
+        self.cmd_failed = true;
+        self.typeahead.retain(|t| !t.from_macro);
     }
 
     pub fn has_typeahead(&self) -> bool {
@@ -1038,6 +1056,7 @@ impl Editor {
         };
         let m = self.maps[b].clone();
         let silent = m.silent || self.typeahead.front().map(|t| t.silent).unwrap_or(false);
+        let from_macro = self.typeahead.front().map(|t| t.from_macro).unwrap_or(false);
         for _ in 0..m.lhs.len() {
             self.typeahead.pop_front();
         }
@@ -1067,7 +1086,7 @@ impl Editor {
         };
         let rhs: Vec<Key> = rhs.into_iter().filter(|k| k.code != KeyCode::Sp(Sp::Nop)).collect();
         let prefix = if !m.noremap && rhs.len() >= m.lhs.len() && rhs[..m.lhs.len()] == m.lhs[..] { m.lhs.len() } else { 0 };
-        self.feed_front(&rhs, !m.noremap, silent, prefix);
+        self.feed_front(&rhs, !m.noremap, silent, prefix, from_macro);
         MapResult::Applied
     }
 
