@@ -19,6 +19,9 @@ cargo build --release
 
 Rust のバージョンは `rust-toolchain.toml` で固定しています（rustup 経由なら自動で導入されます）。
 
+プルリクエストを作成・更新すると、GitHub Actions が Windows / Linux / macOS でビルドとテストを実行します
+（[.github/workflows/ci.yml](.github/workflows/ci.yml)。Linux に必要なパッケージの具体例もここにあります）。
+
 主なオプション（`fevim --help`）:
 
 ```
