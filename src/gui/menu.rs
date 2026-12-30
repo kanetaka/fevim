@@ -46,22 +46,26 @@ pub struct Menu {
 use MenuAction::*;
 use MenuItem::{Item, Separator};
 
-pub const MENUS: &[Menu] = &[Menu {
-    title: "ファイル",
-    items: &[
-        Item { label: "新規作成", cmd: ":enew", action: Ex("enew") },
-        Item { label: "垂直に分割", cmd: ":vsplit", action: Ex("vsplit") },
-        Item { label: "水平に分割", cmd: ":split", action: Ex("split") },
-        Item { label: "新しいタブ", cmd: ":tabnew", action: Ex("tabnew") },
-        Separator,
-        Item { label: "開く...", cmd: ":e", action: Open },
-        Separator,
-        Item { label: "保存", cmd: ":w", action: Save },
-        Item { label: "名前をつけて保存...", cmd: ":sav", action: SaveAs },
-        Separator,
-        Item { label: "終了", cmd: ":qa", action: Ex("qa") },
-    ],
-}];
+pub const MENUS: &[Menu] = &[
+    Menu {
+        title: "ファイル",
+        items: &[
+            Item { label: "新規作成", cmd: ":enew", action: Ex("enew") },
+            Item { label: "垂直に分割", cmd: ":vsplit", action: Ex("vsplit") },
+            Item { label: "水平に分割", cmd: ":split", action: Ex("split") },
+            Item { label: "新しいタブ", cmd: ":tabnew", action: Ex("tabnew") },
+            Separator,
+            Item { label: "開く...", cmd: ":e", action: Open },
+            Separator,
+            Item { label: "保存", cmd: ":w", action: Save },
+            Item { label: "名前をつけて保存...", cmd: ":sav", action: SaveAs },
+            Separator,
+            Item { label: "終了", cmd: ":qa", action: Ex("qa") },
+        ],
+    },
+    // gvim's Help.Version runs `:version` as well
+    Menu { title: "ヘルプ", items: &[Item { label: "バージョン情報", cmd: ":version", action: Ex("version") }] },
+];
 
 /// Horizontal padding of a menu bar title.
 const TITLE_PAD: f32 = 8.0;
@@ -125,12 +129,15 @@ impl FeVim {
         menubar_height(&self.ed, &self.fonts)
     }
 
+    /// Width of a title in the bar.  Set explicitly on the title, because the
+    /// glyphs of a wide character are narrower than its two cells.
+    fn menu_title_width(&self, menu: &Menu) -> f32 {
+        crate::editor::statusline::display_width(menu.title) as f32 * f(self.fonts.cell_w) + TITLE_PAD * 2.0
+    }
+
     /// Left edge of menu `idx` in the bar.
     fn menu_title_x(&self, idx: usize) -> f32 {
-        MENUS[..idx]
-            .iter()
-            .map(|m| crate::editor::statusline::display_width(m.title) as f32 * f(self.fonts.cell_w) + TITLE_PAD * 2.0)
-            .sum()
+        MENUS[..idx].iter().map(|m| self.menu_title_width(m)).sum()
     }
 
     fn close_menu(&mut self, cx: &mut Context<Self>) {
@@ -248,7 +255,9 @@ impl FeVim {
                 .id(menu.title)
                 .flex()
                 .items_center()
-                .px(px(TITLE_PAD))
+                .justify_center()
+                .flex_none()
+                .w(px(self.menu_title_width(menu)))
                 .rounded_sm()
                 .child(menu.title)
                 .hover(move |s| s.bg(c.sel_bg).text_color(c.sel_fg))
@@ -353,5 +362,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn help_menu_shows_the_version() {
+        let help = MENUS.last().unwrap();
+        assert_eq!(help.title, "ヘルプ");
+        let Item { label: "バージョン情報", action: Ex(cmd), .. } = help.items[0] else { panic!("no version item") };
+        let mut ed = crate::new_editor();
+        ed.menu_command(cmd);
+        let shown = format!("FeVim {} ", env!("CARGO_PKG_VERSION"));
+        assert!(ed.output.iter().any(|m| m.text.starts_with(&shown)), "{:?}", ed.output);
     }
 }
