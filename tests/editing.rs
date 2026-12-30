@@ -395,3 +395,14 @@ fn close_asks_about_modified_buffers_in_tab_order() {
     assert_eq!(e.cur_buf_id(), hidden);
     assert!(e.buffers[&first].modified && e.buffers[&hidden].modified);
 }
+
+#[test]
+fn ime_preedit_stays_out_of_the_cell_grid() {
+    // the GUI draws the pre-edit text itself, with the font's own advances
+    let mut e = ed("abc");
+    let row = |e: &mut Editor| -> String { e.render().cells.iter().take(6).map(|c| c.ch).collect() };
+    let before = row(&mut e);
+    e.ime_preedit = "にほんご".to_string();
+    assert_eq!(row(&mut e), before);
+    assert_eq!(text(&e), "abc");
+}

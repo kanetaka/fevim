@@ -852,13 +852,6 @@ impl Editor {
         };
         let cattr = self.hl.attr("Cursor");
         g.cursor_attr = self.resolve(cattr);
-        if self.ime_preedit.is_empty() {
-            return;
-        }
-        // IME pre-edit text over the cursor position
-        let (r, c) = g.cursor;
-        let a = Attr { underline: true, ..self.group("Normal") };
-        g.put(r, c, &self.ime_preedit.clone(), a, self.cols);
     }
 
     pub fn mode_message(&self) -> String {
