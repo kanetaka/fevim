@@ -74,7 +74,12 @@ pub struct FontSet {
 impl FontSet {
     pub fn from_options(ed: &Editor, ts: &TextSystem) -> FontSet {
         let names = ts.all_font_names();
-        let exists = |fam: &str| names.iter().any(|n| n.eq_ignore_ascii_case(fam));
+        // DirectWrite lists a family only under its name in the user's language
+        // ("ＭＳ ゴシック") but opens it under the English name ("MS Gothic") too.
+        // GPUI does not report a failed lookup, so compare with what a missing
+        // family falls back to.
+        let opens = |fam: &str| cfg!(windows) && ts.resolve_font(&font(fam.to_string())) != ts.resolve_font(&font("FeVim missing font"));
+        let exists = |fam: &str| names.iter().any(|n| n.eq_ignore_ascii_case(fam)) || opens(fam);
         let pick = |opt: &str| -> Option<FontSpec> {
             for entry in opt.split(',') {
                 if let Some(s) = parse_font(entry) {
@@ -120,6 +125,12 @@ impl FontSet {
             f.style = FontStyle::Italic;
         }
         f
+    }
+
+    /// Font of the IME pre-edit text. Like Vim's `update_im_font()`, the whole
+    /// text uses 'guifontwide' when it is set and 'guifont' otherwise.
+    pub fn preedit_font(&self) -> Font {
+        self.wide.clone().unwrap_or_else(|| self.normal.clone())
     }
 
     /// Rows and columns that fit in `size`.

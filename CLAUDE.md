@@ -11,6 +11,7 @@ FeVim は gvim を Rust で再実装したエディタです（UI: GPUI、設定
 @.claude/conventions/testing.md
 @.claude/conventions/docs.md
 @.claude/conventions/git.md
+@.claude/conventions/release.md
 
 ## よく使うコマンド
 
@@ -25,5 +26,6 @@ python tools/gen_options.py ../vim/src   # src/editor/options_table.rs の再生
 
 ## 資料の置き場所
 
-- 仕様・設計に関する資料はすべて [doc/](doc/) 以下に置く（索引: [doc/README.md](doc/README.md)）。
-- 規約（コードの書き方・テスト・コミットの決まり）は `.claude/conventions/` に置く。
+- 仕様・設計に関する資料はすべて [docs/](docs/) 以下に置く（索引: [docs/README.md](docs/README.md)）。
+- リリースノートは [docs/releases/](docs/releases/) に、バージョンごとに 1 ファイルで置く。
+- 規約（コードの書き方・テスト・コミット・リリースの決まり）は `.claude/conventions/` に置く。

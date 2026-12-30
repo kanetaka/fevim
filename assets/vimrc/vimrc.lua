@@ -1,5 +1,5 @@
 -- vimrc.lua
--- _vimrc と _gvimrc を統合した FeVim 用の設定ファイル。
+-- .vimrc と .gvimrc を統合した FeVim 用の設定ファイル。
 -- GUI 専用の設定は「GUI 関連」の if has('gui_running') ブロックにまとめてある。
 
 local map = vim.keymap.set

@@ -4,6 +4,8 @@ gvim を Rust で書き直したエディタです。UI は [GPUI](https://crate
 設定・拡張は Lua（Lua 5.4 / mlua）で書けます。既存の `_vimrc` / `_gvimrc` はそのまま
 読み込めるほか、`:ImportVimrc` で編集可能な `init.lua` / `ginit.lua` に変換できます。
 
+バージョンごとの内容は[リリースノート](docs/README.md#リリースノート)を参照してください。
+
 ## ビルドと起動
 
 ```sh
@@ -19,10 +21,13 @@ cargo build --release
 
 Rust のバージョンは `rust-toolchain.toml` で固定しています（rustup 経由なら自動で導入されます）。
 
+プルリクエストを作成・更新すると、GitHub Actions が Windows / Linux / macOS でビルドとテストを実行します
+（[.github/workflows/ci.yml](.github/workflows/ci.yml)。Linux に必要なパッケージの具体例もここにあります）。
+
 主なオプション（`fevim --help`）:
 
 ```
--u {vimrc}          使う vimrc / init.lua（NONE で設定を読まない）
+-u {vimrc}          使う vimrc / init.lua（NONE で設定を読まない。`.lua` なら gvimrc を自動で読まない）
 -U {gvimrc}         使う gvimrc / ginit.lua
 -c {cmd}, +{cmd}    最初のファイルを開いた後に実行
 --cmd {cmd}         vimrc より前に実行
@@ -46,9 +51,17 @@ Rust のバージョンは `rust-toolchain.toml` で固定しています（rust
    `_vimrc` / `.vimrc` / `vimfiles/vimrc` / `$VIM/_vimrc`
 2. `ginit.lua`。無ければ `_gvimrc` / `.gvimrc` …（GUI 起動時のみ。`vimrc.lua` を読んだ場合は GUI 設定も
    含むため `_gvimrc` 系は探さない）
-
-`vimrc.lua` はビルド時に `asset/vimrc/vimrc.lua` から実行ファイルの隣（`target/<profile>/`）へコピーされます。
 3. コマンドラインのファイルを開き、`GUIEnter` → `VimEnter`
+
+リポジトリには設定例として `assets/vimrc/vimrc.lua`（GUI 設定込み）があります。使うには `-u` で指定するか、
+実行ファイルと同じディレクトリに `vimrc.lua` という名前で置きます（ビルド時の自動コピーは行いません）。
+
+```sh
+fevim -u assets/vimrc/vimrc.lua
+```
+
+`-u` に `.lua` ファイルを指定すると GUI 設定も含むものとみなし、`ginit.lua` や `_gvimrc` は自動では読み込みません
+（必要なら `-U` で指定します）。Vim 形式のファイルを指定した場合は、Vim と同じく続けて読み込みます。
 
 起動時のエラーは gvim と同様に「Press ENTER」形式でまとめて表示します。
 
@@ -114,7 +127,7 @@ undo/redo、カウント、マッピング（`noremap` `<silent>` `<expr>` `<buf
 または runtimepath の `colors/*.vim|lua`）、シンタックス強調（主要言語の簡易ハイライタ）、`listchars` `number`
 `cursorline` `cursorcolumn` `colorcolumn` `:match`、ステータスライン（`%{expr}` を含む `statusline` 書式）、
 タブライン、メニューバー（`guioptions` に `m` があるとき。「ファイル」メニューで新規作成・分割・新しいタブ・
-開く・保存・名前をつけて保存・終了）、右クリックの編集メニュー、IME（日本語入力のプリエディット表示）、マウス（クリック・ダブル/トリプルクリック選択・ドラッグ・
+開く・保存・名前をつけて保存・終了、「ヘルプ」メニューでバージョン情報）、右クリックの編集メニュー、IME（日本語入力のプリエディット表示）、マウス（クリック・ダブル/トリプルクリック選択・ドラッグ・
 ホイール・タブクリック・分割境界のドラッグ）、ファイルのドラッグ&ドロップ、`winsize` `lines` `columns`、
 ウィンドウの閉じるボタン（未保存の変更があるバッファごとに「変更を"ファイル名"に保存しますか？」を順に確認）。
 
