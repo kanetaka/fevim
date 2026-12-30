@@ -4,6 +4,8 @@ gvim を Rust で書き直したエディタです。UI は [GPUI](https://crate
 設定・拡張は Lua（Lua 5.4 / mlua）で書けます。既存の `_vimrc` / `_gvimrc` はそのまま
 読み込めるほか、`:ImportVimrc` で編集可能な `init.lua` / `ginit.lua` に変換できます。
 
+バージョンごとの内容は[リリースノート](docs/README.md#リリースノート)を参照してください。
+
 ## ビルドと起動
 
 ```sh
