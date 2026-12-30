@@ -516,6 +516,7 @@ struct Prepaint {
     lines: Vec<(Point<Pixels>, ShapedLine)>,
     cursor: Vec<PaintQuad>,
     cursor_text: Option<(Point<Pixels>, ShapedLine)>,
+    preedit: Option<(PaintQuad, Point<Pixels>, ShapedLine)>,
     line_height: Pixels,
 }
 
@@ -579,7 +580,7 @@ impl Element for GridElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Prepaint {
-        let (grid, fonts, focused) = self.view.update(cx, |v, _cx| {
+        let (grid, fonts, focused, preedit_text) = self.view.update(cx, |v, _cx| {
             if v.ed.opt_global("guifont").as_string() != v.guifont {
                 v.guifont = v.ed.opt_global("guifont").as_string();
                 v.fonts = FontSet::from_options(&v.ed, window.text_system());
@@ -592,7 +593,7 @@ impl Element for GridElement {
             v.bounds = Some(bounds);
             let g = v.ed.render();
             let focused = v.focus.is_focused(window);
-            (g, v.fonts.clone(), focused)
+            (g, v.fonts.clone(), focused, v.ed.ime_preedit.clone())
         });
         let cw = fonts.cell_w;
         let ch = fonts.cell_h;
@@ -674,8 +675,32 @@ impl Element for GridElement {
                 }
             }
         }
+        // IME pre-edit text over the cursor position. In gvim the IME draws it with
+        // the font's own advances instead of the cell grid, so shape it as one line
+        // without a forced width; that also makes the underline continuous.
+        let mut preedit = None;
+        if !preedit_text.is_empty() {
+            let fg = hsla(grid.default_fg);
+            let run = TextRun {
+                len: preedit_text.len(),
+                font: fonts.preedit_font(),
+                color: fg,
+                background_color: None,
+                underline: Some(UnderlineStyle { color: Some(fg), thickness: px(1.), wavy: false }),
+                strikethrough: None,
+            };
+            let line = window.text_system().shape_line(SharedString::from(preedit_text), font_size, &[run], None);
+            let pos = point(px(f(origin.x) + ccol as f32 * f(cw)), px(f(origin.y) + crow as f32 * f(ch)));
+            let bg = fill(Bounds::new(pos, size(line.width(), ch)), hsla(grid.default_bg));
+            // a block cursor would hide the first character
+            cursor_text = None;
+            if !matches!(grid.cursor_shape, CursorShape::Vertical(_)) {
+                cursor.clear();
+            }
+            preedit = Some((bg, pos, line));
+        }
         self.view.update(cx, |v, _| v.grid = Some(grid));
-        Prepaint { quads, lines, cursor, cursor_text, line_height: ch }
+        Prepaint { quads, lines, cursor, cursor_text, preedit, line_height: ch }
     }
 
     fn paint(
@@ -695,6 +720,10 @@ impl Element for GridElement {
         }
         for (origin, line) in pp.lines.iter() {
             line.paint(*origin, pp.line_height, TextAlign::Left, None, window, cx).ok();
+        }
+        if let Some((bg, origin, line)) = pp.preedit.take() {
+            window.paint_quad(bg);
+            line.paint(origin, pp.line_height, TextAlign::Left, None, window, cx).ok();
         }
         for q in pp.cursor.drain(..) {
             window.paint_quad(q);
